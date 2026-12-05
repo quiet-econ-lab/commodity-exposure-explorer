@@ -1,0 +1,13 @@
+[theme]
+base = "light"
+primaryColor = "#005DA6"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F2F2"
+textColor = "#1A1A1A"
+linkColor = "#005DA6"
+font = "Roboto Condensed, Arial Narrow, sans-serif"
+baseRadius = "none"
+borderColor = "#BFBFBF"
+
+[client]
+toolbarMode = "minimal"
