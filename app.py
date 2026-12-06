@@ -83,6 +83,11 @@ CAT = {
     "regime": ("Exchange rate arrangement (IMF AREAER, de facto)",
                "IMF Annual Report 2026, Appendix II, preliminary de facto classification of exchange rate "
                "arrangements (https://www.imf.org/annual-report/2026/pdfs/imf-annual-report-2026-appendices.pdf)."),
+    "region": ("Region (Energy Institute, CIS merged into Europe)",
+               "Energy Institute, Statistical Review of World Energy, regional definitions "
+               "(https://www.energyinst.org/__data/assets/pdf_file/0009/1658142/Definitions-2025.pdf). "
+               "Seven EI regions with the CIS merged into Europe. Mexico is in North America; North Africa in Africa; "
+               "Afghanistan and Pakistan in Asia Pacific; Israel in the Middle East."),
 }
 LABEL = {**{k: v[0] for k, v in NUM.items()}, **{k: v[0] for k, v in CAT.items()}}
 SOURCE = {**{k: v[2] for k, v in NUM.items()}, **{k: v[1] for k, v in CAT.items()}}
@@ -104,6 +109,10 @@ REGIME_STYLE = {
     "Stabilized arrangement": "#F0B848", "Crawling peg": "#B8860B", "Crawl-like arrangement": "#487030",
     "Pegged exchange rate within horizontal bands": "#98A880", "Other managed arrangement": "#8C8C8C",
     "Floating": "#74A7CE", "Free floating": "#005DA6",
+}
+REGION_STYLE = {
+    "North America": "#005DA6", "South & Central America": "#487030", "Europe & CIS": "#8098C8",
+    "Middle East": "#F0B848", "Africa": "#A81828", "Asia Pacific": "#74A7CE",
 }
 HL = "#000000"   # highlighted economies: black outline and black label
 NAVY = "#005DA6"
@@ -275,6 +284,8 @@ def ordered(series, key):
         return [c for c in REGIME_STYLE if c in set(vals)]
     if key == "imf":
         return [c for c in GROUP_STYLE if c in set(vals)]
+    if key == "region":
+        return [c for c in REGION_STYLE if c in set(vals)]
     return sorted(vals, key=str)
 
 
@@ -286,6 +297,8 @@ elif ck == "imf":
     cmap = {c: GROUP_STYLE[c][1] for c in ccats}
 elif ck == "regime":
     cmap = {c: REGIME_STYLE[c] for c in ccats}
+elif ck == "region":
+    cmap = {c: REGION_STYLE[c] for c in ccats}
 else:
     cmap = {c: COLORS[i % len(COLORS)] for i, c in enumerate(ccats)}
 if hk == NONE:
@@ -526,7 +539,7 @@ st.plotly_chart(mfig, width="stretch", key="map", on_select=on_map, selection_mo
                 config={"scrollZoom": False, "displayModeBar": False})
 # ---------------------------------------------------------------- table
 fig_title("Table 1", "Data for all economies and variables", "(Values for 2024; CPI weights latest in use, with year)")
-cols = ["name", "iso", "imf", "regime", "rgdp", "rgdppc", "ngdp", "pop", "nx_tot", "nx_en", "nx_food", "nx_min",
+cols = ["name", "iso", "region", "imf", "regime", "rgdp", "rgdppc", "ngdp", "pop", "nx_tot", "nx_en", "nx_food", "nx_min",
         "cpi_food", "cpi_food_yr", "cpi_en", "cpi_en_yr"]
 heads = {"name": "Economy", "iso": "ISO3", "cpi_food_yr": "CPI food weight: year", "cpi_en_yr": "CPI energy weight: year",
          **LABEL}
