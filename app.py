@@ -354,7 +354,7 @@ fig.update_layout(
                zerolinecolor="#000000", zerolinewidth=1),
     showlegend=False,
     hoverlabel=dict(bgcolor="white", bordercolor="#000000", font=dict(family=FONT, size=12, color="#1A1A1A")),
-    clickmode="event+select", dragmode="pan",
+    clickmode="event+select", dragmode="zoom",
 )
 # reference lines: net exports at zero (axis zero line), other variables at the sample median.
 # Drawn as line traces in data units so they also show on log axes.
@@ -406,9 +406,12 @@ fig_title("Figure 1", f"{bare(yk)} and {lower1(bare(xk))}",
 st.caption(f"{len(plot)} of {int(samp.sum())} economies in the selected sample shown ({len(df)} in total). "
            + (("Point diameter grows with the logarithm of the size variable. " if slog else
                "Point area is proportional to the absolute value of the size variable. ") if sk != NONE else "")
-           + "Hover (or tap on a phone) for the country name; click a point (Shift+click for several) to highlight it in the map and table.")
+           + "Hover (or tap on a phone) for the country name; click a point (Shift+click for several) to highlight it in the map and table. "
+           "Drag a box to zoom (or use the + / − buttons at the top right); double-click or press the home button to reset.")
 st.plotly_chart(fig, width="stretch", key="scatter", on_select=on_scatter,
-                selection_mode=("points",), config={"scrollZoom": False, "displayModeBar": False})
+                selection_mode=("points",),
+                config={"scrollZoom": False, "displayModeBar": True, "displaylogo": False,
+                        "modeBarButtons": [["zoom2d", "pan2d", "zoomIn2d", "zoomOut2d", "resetScale2d"]]})
 
 
 # ---- legend: one block each for colour, shape and size (drawn in HTML so it wraps on phones)
