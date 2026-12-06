@@ -204,7 +204,7 @@ with st.container(key="controls"):
     ylog = l2.checkbox("Log scale (vertical)", value=False, disabled=not y_pos,
                        help="Available only when every value is positive.")
     slog = l3.checkbox("Log scale (size)", value=True, disabled=not s_pos,
-                       help="Point area grows with the logarithm of the size variable, so small and large "
+                       help="Point diameter grows with the logarithm of the size variable, so small and large "
                             "economies are both visible. Available only when every value is non-zero.") and s_pos
 
 chosen = [("Horizontal axis", xk), ("Vertical axis", yk)]
@@ -293,22 +293,22 @@ elif hk == "imf":
     smap = {c: GROUP_STYLE[c][0] for c in hcats}
 else:
     smap = {c: SYMBOLS[i % len(SYMBOLS)] for i, c in enumerate(hcats)}
-def size_of(v):
-    """Value -> quantity that drives point area. Log scale: area grows with log10(value), starting from a
-    floor set one-tenth of the log range below the smallest value in the plot, so the smallest point stays visible."""
+def diam(v):
+    """Point diameter in pixels.
+    Linear: area proportional to |value| (largest point 46 px).
+    Log: diameter grows linearly with log10(|value|), from 4 px (smallest in the plot) to 26 px (largest)."""
     v = np.abs(np.asarray(v, dtype=float))
-    if not slog:
-        return v
-    return np.log10(v) - LOG_FLOOR
+    if slog:
+        return 4 + 22 * (np.log10(v) - LMIN) / max(LMAX - LMIN, 1e-9)
+    return np.maximum(4, 46 * np.sqrt(v / VMAX))
 
 
 if sk != NONE:
+    raw_s = plot[sk].abs()
+    VMAX = raw_s.max() if raw_s.max() > 0 else 1
     if slog:
-        lv = np.log10(plot[sk].abs())
-        LOG_FLOOR = lv.min() - max(0.1 * (lv.max() - lv.min()), 0.1)
-    sv = pd.Series(size_of(plot[sk]), index=plot.index)
-    MAXD = 30 if slog else 46   # largest point diameter (px); smaller on log scale, where most points are large
-    sizeref = 2.0 * sv.max() / (MAXD ** 2) if sv.max() > 0 else 1
+        LMIN, LMAX = np.log10(raw_s.min()), np.log10(raw_s.max())
+    sv = pd.Series(diam(plot[sk]), index=plot.index)
 hover = (
     "<b>%{text}</b><br>" + f"{LABEL[xk]}: " + "%{customdata[1]}<br>" + f"{LABEL[yk]}: " + "%{customdata[2]}"
     + (f"<br>{LABEL[sk]}: " + "%{customdata[3]}" if sk != NONE else "")
@@ -329,8 +329,7 @@ for cc in ccats:
             hovertemplate=hover, showlegend=False,
             marker=dict(
                 symbol=smap[hc], color=cmap[cc],
-                size=(sv[d.index].clip(lower=sv.max() * 0.0004) if sk != NONE else 11),
-                sizemode="area", sizeref=(sizeref if sk != NONE else None), sizemin=4,
+                size=(sv[d.index] if sk != NONE else 11), sizemode="diameter",
                 opacity=np.where(is_sel, 1.0, 0.4 if sel else 0.85).tolist(),
                 line=dict(color=np.where(is_sel, HL, "white").tolist(),
                           width=np.where(is_sel, 2.5, 0.6).tolist()),
@@ -405,7 +404,7 @@ fig_title("Figure 1", f"{bare(yk)} and {lower1(bare(xk))}",
           f"({unit(yk)}, vertical axis; {unit(xk)}, horizontal axis; "
           + ("CPI weights latest in use, other data 2024)" if "cpi" in xk + yk else "2024)"))
 st.caption(f"{len(plot)} of {int(samp.sum())} economies in the selected sample shown ({len(df)} in total). "
-           + (("Point area grows with the logarithm of the size variable. " if slog else
+           + (("Point diameter grows with the logarithm of the size variable. " if slog else
                "Point area is proportional to the absolute value of the size variable. ") if sk != NONE else "")
            + "Hover (or tap on a phone) for the country name; click a point (Shift+click for several) to highlight it in the map and table.")
 st.plotly_chart(fig, width="stretch", key="scatter", on_select=on_scatter,
@@ -463,7 +462,7 @@ if sk != NONE and sv.max() > 0:
         refs = sorted({nice(raw.max()), nice(raw.quantile(0.9)), nice(raw.median())}, reverse=True)
     items = ""
     for v in refs:
-        dia = max(4, np.sqrt(2 * max(float(size_of([v])[0]), 0) / sizeref))   # diameter plotly draws for sizemode="area"
+        dia = float(np.clip(diam([v])[0], 3, 48))
         num = f"{v:,.0f}" if v >= 10 else f"{v:,.2g}"
         items += (f'<span class="lg-item"><svg width="{dia + 2:.0f}" height="{dia + 2:.0f}" style="vertical-align:middle">'
                   f'<circle cx="{dia / 2 + 1:.1f}" cy="{dia / 2 + 1:.1f}" r="{dia / 2:.1f}" fill="none" '
@@ -573,7 +572,7 @@ with st.container(key="srcnote"):
     if colour_note:
         st.markdown(f"- Point colour: {LABEL[ck]} is {colour_note}.")
     if sk != NONE and slog:
-        st.markdown(f"- Point size: area grows with log10 of {LABEL[sk]}.")
+        st.markdown(f"- Point size: diameter grows linearly with log10 of {LABEL[sk]} (4 px for the smallest economy shown, 26 px for the largest).")
     for t in ref_notes:
         st.markdown(f"- {t}")
     st.markdown("**Figure 2:** euro-area members are shaded with the euro-area value. Grey = no data. "
