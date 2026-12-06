@@ -197,11 +197,15 @@ with st.container(key="controls"):
                       format_func=lambda k: LABEL.get(k, k))
     x_pos = (df[xk].dropna() > 0).all()
     y_pos = (df[yk].dropna() > 0).all()
-    l1, l2, _ = st.columns([1, 1, 2])
+    s_pos = sk != NONE and (df[sk].dropna().abs() > 0).all()
+    l1, l2, l3, _ = st.columns([1, 1, 1, 1])
     xlog = l1.checkbox("Log scale (horizontal)", value=False, disabled=not x_pos,
                        help="Available only when every value is positive.")
     ylog = l2.checkbox("Log scale (vertical)", value=False, disabled=not y_pos,
                        help="Available only when every value is positive.")
+    slog = l3.checkbox("Log scale (size)", value=True, disabled=not s_pos,
+                       help="Point area grows with the logarithm of the size variable, so small and large "
+                            "economies are both visible. Available only when every value is non-zero.") and s_pos
 
 chosen = [("Horizontal axis", xk), ("Vertical axis", yk)]
 if sk != NONE:
@@ -289,9 +293,22 @@ elif hk == "imf":
     smap = {c: GROUP_STYLE[c][0] for c in hcats}
 else:
     smap = {c: SYMBOLS[i % len(SYMBOLS)] for i, c in enumerate(hcats)}
+def size_of(v):
+    """Value -> quantity that drives point area. Log scale: area grows with log10(value), starting from a
+    floor set one-tenth of the log range below the smallest value in the plot, so the smallest point stays visible."""
+    v = np.abs(np.asarray(v, dtype=float))
+    if not slog:
+        return v
+    return np.log10(v) - LOG_FLOOR
+
+
 if sk != NONE:
-    sv = plot[sk].abs()
-    sizeref = 2.0 * sv.max() / (46 ** 2) if sv.max() > 0 else 1
+    if slog:
+        lv = np.log10(plot[sk].abs())
+        LOG_FLOOR = lv.min() - max(0.1 * (lv.max() - lv.min()), 0.1)
+    sv = pd.Series(size_of(plot[sk]), index=plot.index)
+    MAXD = 30 if slog else 46   # largest point diameter (px); smaller on log scale, where most points are large
+    sizeref = 2.0 * sv.max() / (MAXD ** 2) if sv.max() > 0 else 1
 hover = (
     "<b>%{text}</b><br>" + f"{LABEL[xk]}: " + "%{customdata[1]}<br>" + f"{LABEL[yk]}: " + "%{customdata[2]}"
     + (f"<br>{LABEL[sk]}: " + "%{customdata[3]}" if sk != NONE else "")
@@ -312,7 +329,7 @@ for cc in ccats:
             hovertemplate=hover, showlegend=False,
             marker=dict(
                 symbol=smap[hc], color=cmap[cc],
-                size=(d[sk].abs().clip(lower=sv.max() * 0.0004) if sk != NONE else 11),
+                size=(sv[d.index].clip(lower=sv.max() * 0.0004) if sk != NONE else 11),
                 sizemode="area", sizeref=(sizeref if sk != NONE else None), sizemin=4,
                 opacity=np.where(is_sel, 1.0, 0.4 if sel else 0.85).tolist(),
                 line=dict(color=np.where(is_sel, HL, "white").tolist(),
@@ -340,21 +357,33 @@ fig.update_layout(
     hoverlabel=dict(bgcolor="white", bordercolor="#000000", font=dict(family=FONT, size=12, color="#1A1A1A")),
     clickmode="event+select", dragmode="pan",
 )
-# reference lines: net exports at zero (axis zero line), other variables at the sample median
+# reference lines: net exports at zero (axis zero line), other variables at the sample median.
+# Drawn as line traces in data units so they also show on log axes.
 ref_notes = []
-for axis, k, is_log in (("x", xk, xlog), ("y", yk, ylog)):
+xs, ys = plot[xk].astype(float), plot[yk].astype(float)
+for axis, k in (("x", xk), ("y", yk)):
     if NUM[k][1] != "median":
         continue
     base = df.loc[samp, k].dropna()
     med = base.median()
-    pos = np.log10(med) if is_log else med
-    line = dict(color="#000000", width=1.2)
-    if axis == "x":
-        fig.add_vline(x=pos, line=line, annotation_text=f"median {fmt(med, k)}",
-                      annotation_position="top right", annotation_font=dict(size=12, color="#000000", family=FONT))
+    other = ys if axis == "x" else xs
+    lo, hi = other.min(), other.max()
+    if (ylog if axis == "x" else xlog):
+        pad = (hi / lo) ** 0.04
+        lo, hi = lo / pad, hi * pad
     else:
-        fig.add_hline(y=pos, line=line, annotation_text=f"median {fmt(med, k)}",
-                      annotation_position="top right", annotation_font=dict(size=12, color="#000000", family=FONT))
+        pad = 0.04 * (hi - lo)
+        lo, hi = lo - pad, hi + pad
+    seg = dict(x=[med, med], y=[lo, hi]) if axis == "x" else dict(x=[lo, hi], y=[med, med])
+    fig.add_trace(go.Scatter(**seg, mode="lines", line=dict(color="#000000", width=1.2),
+                             hoverinfo="skip", showlegend=False))
+    ax_ = med if axis == "x" else hi
+    ay_ = hi if axis == "x" else med
+    # annotations on a log axis take log10 coordinates
+    fig.add_annotation(x=np.log10(ax_) if xlog else ax_, y=np.log10(ay_) if ylog else ay_,
+                       xref="x", yref="y", text=f"median {fmt(med, k)}", showarrow=False,
+                       xanchor="left" if axis == "x" else "right", yanchor="top" if axis == "x" else "bottom",
+                       font=dict(size=12, color="#000000", family=FONT))
     ref_notes.append(f"Black line on the {'horizontal' if axis == 'x' else 'vertical'} axis = median of "
                      f"{LABEL[k]} across the {len(base)} economies in the sample with data ({fmt(med, k)}).")
 
@@ -376,7 +405,8 @@ fig_title("Figure 1", f"{bare(yk)} and {lower1(bare(xk))}",
           f"({unit(yk)}, vertical axis; {unit(xk)}, horizontal axis; "
           + ("CPI weights latest in use, other data 2024)" if "cpi" in xk + yk else "2024)"))
 st.caption(f"{len(plot)} of {int(samp.sum())} economies in the selected sample shown ({len(df)} in total). "
-           + ("Point area is proportional to the absolute value of the size variable. " if sk != NONE else "")
+           + (("Point area grows with the logarithm of the size variable. " if slog else
+               "Point area is proportional to the absolute value of the size variable. ") if sk != NONE else "")
            + "Hover (or tap on a phone) for the country name; click a point (Shift+click for several) to highlight it in the map and table.")
 st.plotly_chart(fig, width="stretch", key="scatter", on_select=on_scatter,
                 selection_mode=("points",), config={"scrollZoom": False, "displayModeBar": False})
@@ -426,15 +456,20 @@ if hk != NONE:
     blocks.append(f'<div class="lg-block"><div class="lg-head">Shape: {LABEL[hk]}'
                   + (f" ({shape_note})" if shape_note else "") + f'</div>{items}</div>')
 if sk != NONE and sv.max() > 0:
-    refs = sorted({nice(sv.max()), nice(sv.quantile(0.9)), nice(sv.median())}, reverse=True)
+    raw = plot[sk].abs()
+    if slog:   # spread reference values evenly in logs: largest, middle, smallest
+        refs = sorted({nice(raw.max()), nice(10 ** np.log10(raw).median()), nice(raw.min())}, reverse=True)
+    else:
+        refs = sorted({nice(raw.max()), nice(raw.quantile(0.9)), nice(raw.median())}, reverse=True)
     items = ""
     for v in refs:
-        dia = max(4, np.sqrt(2 * v / sizeref))   # marker diameter plotly draws for sizemode="area"
+        dia = max(4, np.sqrt(2 * max(float(size_of([v])[0]), 0) / sizeref))   # diameter plotly draws for sizemode="area"
         num = f"{v:,.0f}" if v >= 10 else f"{v:,.2g}"
         items += (f'<span class="lg-item"><svg width="{dia + 2:.0f}" height="{dia + 2:.0f}" style="vertical-align:middle">'
                   f'<circle cx="{dia / 2 + 1:.1f}" cy="{dia / 2 + 1:.1f}" r="{dia / 2:.1f}" fill="none" '
                   f'stroke="#595959" stroke-width="1"/></svg> {num}</span>')
-    blocks.append(f'<div class="lg-block"><div class="lg-head">Size: {LABEL[sk]}</div>{items}</div>')
+    blocks.append(f'<div class="lg-block"><div class="lg-head">Size: {LABEL[sk]}'
+                  + (" (log scale)" if slog else "") + f'</div>{items}</div>')
 if blocks:
     st.markdown('<div class="legend">' + "".join(blocks) + "</div>", unsafe_allow_html=True)
 
@@ -446,30 +481,6 @@ b1, b2 = st.columns([4, 1])
 b1.multiselect("Highlighted economies", options=sorted(df.iso, key=lambda i: NAME[i]),
                key="sel", format_func=lambda i: NAME[i])
 b2.button("Clear highlight", on_click=clear_sel)
-
-# ---------------------------------------------------------------- sources & notes
-with st.container(key="srcnote"):  # report-style footnotes directly under Figure 1
-    st.markdown("**Sources:**")
-    for role, k in chosen:
-        st.markdown(f"- *{role} — {LABEL[k]}:* {SOURCE[k]}")
-
-    st.markdown("**Note:**")
-    st.markdown("**Sample:** " + ("all economies" if not samp_desc else "; ".join(samp_desc))
-                + f" ({int(samp.sum())} economies).")
-    excluded = df[samp & ~ok].sort_values("name")
-    st.markdown(f"**Economies in the sample but not shown in the scatter plot ({len(excluded)}):** "
-                + (", ".join(excluded.name) if len(excluded) else "none"))
-    st.markdown("**Reason: economies in the sample with no data, by variable**")
-    for role, k in chosen:
-        miss = df[samp & df[k].isna()].sort_values("name")
-        st.markdown(f"- *{role} — {LABEL[k]}* ({len(miss)}): " + (", ".join(miss.name) if len(miss) else "none"))
-    if shape_note:
-        st.markdown(f"- Point shape: {LABEL[hk]} is {shape_note}.")
-    if colour_note:
-        st.markdown(f"- Point colour: {LABEL[ck]} is {colour_note}.")
-    for t in ref_notes:
-        st.markdown(f"- {t}")
-
 
 # ---------------------------------------------------------------- map
 map_title = st.empty()
@@ -510,11 +521,6 @@ mfig.update_geos(showframe=False, showcoastlines=False, projection_type="natural
 mfig.update_layout(height=430, margin=dict(l=0, r=0, t=0, b=60), font=dict(family=FONT, size=12))
 st.plotly_chart(mfig, width="stretch", key="map", on_select=on_map, selection_mode=("points",),
                 config={"scrollZoom": False, "displayModeBar": False})
-with st.container(key="srcnote2"):
-    st.markdown(f"**Sources:** {SOURCE[mk]}")
-    st.markdown("**Note:** Euro-area members are shaded with the euro-area value. Grey = no data. "
-                "Click a country to highlight it.")
-
 # ---------------------------------------------------------------- table
 fig_title("Table 1", "Data for all economies and variables", "(Values for 2024; CPI weights latest in use, with year)")
 cols = ["name", "iso", "imf", "regime", "rgdp", "rgdppc", "ngdp", "pop", "nx_tot", "nx_en", "nx_food", "nx_min",
@@ -537,3 +543,39 @@ st.caption("Highlighted economies are listed first. Click a row to highlight it.
 st.dataframe(styled, width="stretch", height=520, hide_index=True, key="table",
              column_config={"Economy": st.column_config.TextColumn(pinned=True, width="medium")},
              on_select=on_table, selection_mode="multi-row")
+
+# ---------------------------------------------------------------- sources & notes (after all figures)
+st.markdown('<div class="fig-title">Sources and notes</div>', unsafe_allow_html=True)
+with st.container(key="srcnote"):
+    st.markdown("**Sources:**")
+    uses = {}
+    for role, k in chosen:
+        uses.setdefault(k, []).append(f"Figure 1 {role.lower()}")
+    uses.setdefault(mk, []).append("Figure 2")
+    for k in list(NUM) + list(CAT):
+        uses.setdefault(k, [])
+        uses[k].append("Table 1")
+    for k, where in uses.items():
+        st.markdown(f"- *{LABEL[k]}* ({'; '.join(where)}): {SOURCE[k]}")
+
+    st.markdown("**Notes:**")
+    st.markdown("**Figure 1. Sample:** " + ("all economies" if not samp_desc else "; ".join(samp_desc))
+                + f" ({int(samp.sum())} economies).")
+    excluded = df[samp & ~ok].sort_values("name")
+    st.markdown(f"**Economies in the sample but not shown in Figure 1 ({len(excluded)}):** "
+                + (", ".join(excluded.name) if len(excluded) else "none"))
+    st.markdown("**Reason: economies in the sample with no data, by variable**")
+    for role, k in chosen:
+        miss = df[samp & df[k].isna()].sort_values("name")
+        st.markdown(f"- *{role} — {LABEL[k]}* ({len(miss)}): " + (", ".join(miss.name) if len(miss) else "none"))
+    if shape_note:
+        st.markdown(f"- Point shape: {LABEL[hk]} is {shape_note}.")
+    if colour_note:
+        st.markdown(f"- Point colour: {LABEL[ck]} is {colour_note}.")
+    if sk != NONE and slog:
+        st.markdown(f"- Point size: area grows with log10 of {LABEL[sk]}.")
+    for t in ref_notes:
+        st.markdown(f"- {t}")
+    st.markdown("**Figure 2:** euro-area members are shaded with the euro-area value. Grey = no data. "
+                "Click a country to highlight it.")
+    st.markdown("**Table 1:** the euro area is one row (EA21). Blank cells = no data.")
