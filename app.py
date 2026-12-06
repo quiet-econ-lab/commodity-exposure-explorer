@@ -51,7 +51,8 @@ BACI = ("CEPII BACI (HS1992, V202601), https://www.cepii.fr/CEPII/en/bdd_modele/
         "HS6 products mapped to SITC Rev.4 with the World Bank WITS concordance H0→S4 "
         "(https://wits.worldbank.org/product_concordance.html). Net exports = exports − imports (USD), "
         "divided by nominal GDP (World Bank WDI NY.GDP.MKTP.CD). 2024. Euro area = trade with non-members only.")
-CPI = ("Weights actually used in each country's latest CPI (year differs by country; see the 'year' column in the table). ")
+CPI = ("Weights actually used in each country's latest CPI (year differs by country; see the 'year' column in the table). "
+       "Weights follow the price index the central bank targets (e.g. HICP for the euro area, national CPI for Poland and Romania). ")
 
 NUM = {  # key: (label, kind, source)
     "nx_tot": ("Commodity net exports / GDP (%)", "zero",
