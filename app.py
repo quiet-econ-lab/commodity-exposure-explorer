@@ -86,7 +86,7 @@ CAT = {
     "region": ("Region (Energy Institute, CIS merged into Europe)",
                "Energy Institute, Statistical Review of World Energy, regional definitions "
                "(https://www.energyinst.org/__data/assets/pdf_file/0009/1658142/Definitions-2025.pdf). "
-               "Seven EI regions with the CIS merged into Europe. Mexico is in North America; North Africa in Africa; "
+               "Seven EI regions with the CIS merged into Europe; Mexico moved from North America to Latin America (South & Central America). North Africa is in Africa; "
                "Afghanistan and Pakistan in Asia Pacific; Israel in the Middle East."),
 }
 LABEL = {**{k: v[0] for k, v in NUM.items()}, **{k: v[0] for k, v in CAT.items()}}
@@ -111,7 +111,7 @@ REGIME_STYLE = {
     "Floating": "#74A7CE", "Free floating": "#005DA6",
 }
 REGION_STYLE = {
-    "North America": "#005DA6", "South & Central America": "#487030", "Europe & CIS": "#8098C8",
+    "North America": "#005DA6", "Latin America": "#487030", "Europe & CIS": "#8098C8",
     "Middle East": "#F0B848", "Africa": "#A81828", "Asia Pacific": "#74A7CE",
 }
 HL = "#000000"   # highlighted economies: black outline and black label
